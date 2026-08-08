@@ -56,8 +56,21 @@ Delik, oyuncunun **o duvara vardığı andaki tetromino'sunun** belirli bir rota
 N'inci elemanıdır. Kuyruk deterministik olduğu için üretici duvarı üretirken bu şekli
 indeksinden okur.
 
-Delik, şeklin hücrelerinin `tolerance` hücre kadar genişletilmesiyle (morfolojik dilate)
-elde edilir. `tolerance` zorlukla birlikte 2 → 1 → 0 hücreye iner.
+Delik, şeklin siluetinin **dikeyde** `tolerance` hücre kadar genişletilmesiyle elde edilir.
+Yatayda genişletme yapılmaz — duvar zaten şeklin genişliği kadar kalındır, yatay pay onu
+tamamen delerdi.
+
+`tolerance` zorlukla birlikte 2 → 1 hücreye iner ve **0'a inmez**: oyuncunun dikey konumu
+sürekli bir fizik değeridir, ızgaraya hizalı değildir, dolayısıyla sıfır paylı bir delikten
+geçmek şansa kalırdı.
+
+Duvarın kalınlığı en az `WALL_MIN_COLS` (2) hücredir. Tek hücrelik duvarlar (dikey `I`)
+görsel olarak neredeyse görünmez ve fark edilmeden geçilir; eksik kolonlarda son kolonun
+profili tekrarlanır.
+
+Bu mekanik **tam eşleştirme değil, sığdırmadır**: küçük kesitli bir şekil geniş bir delikten
+geçebilir, ama büyük kesitli bir şekil dar bir yarığa sığmaz. Rotasyonu belirleyici kılan
+budur.
 
 ### 3.4 Geçilebilirlik garantisi
 
@@ -89,8 +102,10 @@ hiçbir koşulda oyunu kilitlememesini garanti eder.
 
 ### 3.5 Çarpışma ve ölüm
 
-Çarpışma hücre ızgarası üzerinde yapılır: oyuncunun 4 hücresinin kapladığı ızgara
-koordinatları duvarın dolu hücreleriyle çakışıyorsa ölüm. Zeminin altına düşmek de ölümdür.
+Duvarın hangi hücrelerinin dolu olduğunu ızgara belirler, ama test piksel dikdörtgeni
+üzerinden yapılır: oyuncunun dikey konumu sürekli olduğu için ızgaraya yuvarlamak zıplamayı
+kademeli ve kötü hissettirirdi. Oyuncunun 4 hücresinin piksel kutusu — küçük bir affetme
+payıyla küçültülmüş — duvarın dolu bir hücresiyle çakışıyorsa ölüm.
 
 Ölümde parça 4 küpe ayrılıp parçacık olarak dağılır, ekran sarsılır ve kısa bir kırmızı
 flash olur. Ölüm animasyonundan sonra oyun `DEAD` durumunda tuş bekler.
@@ -119,7 +134,12 @@ bitince yenisi karılır. Aynı parçanın uzun süre gelmemesini ve arka arkaya
 
 Isınma fazında torba yalnızca `O` ve `I` içerir.
 
-HUD'da sıradaki 3 parça gösterilir — planlamayı mümkün kılan şey budur.
+Oyun her zaman birkaç duvarı önceden üretip hazır tutar. Oyuncunun şekli, geçilmemiş ilk
+duvarın şeklidir; HUD'daki "sıradaki 3 parça" ise hazır duvarlardan okunur. Böylece önizleme
+bir tahmin değil, gerçek veridir. Planlamayı mümkün kılan şey budur.
+
+Rotasyon her şekil değişiminde rastgele başlar — her duvar gerçekten bir döndürme kararı
+gerektirsin diye.
 
 ### 3.8 Skor
 

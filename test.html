@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>TETRA DASH — testler</title>
+<script src="game.js"></script>
+<style>
+  body { background:#0a0620; color:#dcd4ff; font-family:Consolas,Menlo,monospace;
+         padding:24px; line-height:1.55; }
+  h1 { font-size:20px; margin-bottom:4px; }
+  .sum { margin:12px 0 18px; padding:10px 14px; border-radius:6px; font-weight:700; }
+  .ok  { background:#123d1e; color:#7dffa4; }
+  .bad { background:#4a1024; color:#ff8fa6; }
+  .t { padding:2px 0; }
+  .t.p::before { content:'PASS  '; color:#5fe08a; }
+  .t.f::before { content:'FAIL  '; color:#ff6b85; }
+  .t.f { color:#ff9db0; }
+  .g { margin-top:16px; color:#a48fff; font-weight:700; }
+</style>
+</head>
+<body>
+<h1>TETRA DASH — saf mantık testleri</h1>
+<div id="out"></div>
+<script>
+(function () {
+  var T = window.TETRA;
+  var out = document.getElementById('out');
+  var pass = 0, fail = 0;
+
+  function group(name) {
+    var d = document.createElement('div');
+    d.className = 'g'; d.textContent = name; out.appendChild(d);
+  }
+  function check(name, cond, detail) {
+    var d = document.createElement('div');
+    d.className = 't ' + (cond ? 'p' : 'f');
+    d.textContent = name + (cond ? '' : '  —  ' + (detail || ''));
+    out.appendChild(d);
+    cond ? pass++ : fail++;
+  }
+  function eq(name, a, b) { check(name, a === b, 'beklenen ' + b + ', gelen ' + a); }
+
+  var C = T.CONFIG, S = T.Shapes, CELL = C.CELL;
+
+  /* ---------- Shapes ---------- */
+  group('Shapes — tetromino tabloları');
+  var allFour = true, allNorm = true;
+  S.NAMES.forEach(function (n) {
+    for (var r = 0; r < 4; r++) {
+      var cs = S.cells(n, r);
+      if (cs.length !== 4) allFour = false;
+      var minX = Math.min.apply(null, cs.map(function (c) { return c[0]; }));
+      var minY = Math.min.apply(null, cs.map(function (c) { return c[1]; }));
+      if (minX !== 0 || minY !== 0) allNorm = false;
+    }
+  });
+  check('7 şeklin 4 rotasyonunda da tam 4 hücre var', allFour);
+  check('her rotasyon (0,0) köşesine normalize', allNorm);
+  eq('I yatay genişliği 4', S.width(S.cells('I', 0)), 4);
+  eq('I dikey yüksekliği 4', S.height(S.cells('I', 1)), 4);
+  eq('O her rotasyonda 2x2', S.width(S.cells('O', 3)) + 'x' + S.height(S.cells('O', 3)), '2x2');
+  check('4 kez döndürünce başa dönüyor',
+    JSON.stringify(S.cells('L', 0)) === JSON.stringify(S.cells('L', 4)));
+
+  /* ---------- Rng / 7-bag ---------- */
+  group('Rng — 7-bag torbası');
+  var rng = T.Rng.create(12345);
+  var bag = T.Rng.bag(rng, S.NAMES);
+  var bagsOk = true;
+  for (var b = 0; b < 40; b++) {
+    var seen = {};
+    for (var i = 0; i < 7; i++) seen[bag.next()] = true;
+    if (Object.keys(seen).length !== 7) bagsOk = false;
+  }
+  check('ardışık her 7\'lik dilimde 7 parçanın her biri tam bir kez', bagsOk);
+
+  var a = T.Rng.create(999), c2 = T.Rng.create(999);
+  var detOk = true;
+  for (var i = 0; i < 50; i++) if (a.next() !== c2.next()) detOk = false;
+  check('aynı seed aynı diziyi üretiyor (deterministik)', detOk);
+
+  /* ---------- Collision ---------- */
+  group('Collision — çarpışma');
+  function wallFor(name, rot, bottomRow, tol) {
+    return T.WallGen.build(name, rot, bottomRow, tol, C.PLAYER_X, 600);
+  }
+  function playerAt(name, rot, y) { return { name: name, rot: rot, y: y }; }
+  function groundY(name, rot) {
+    return T.GROUND_Y - S.height(S.cells(name, rot)) * CELL;
+  }
+
+  var w1 = wallFor('T', 0, T.BOTTOM_ROW, 1);
+  var pAligned = playerAt('T', 0, groundY('T', 0));
+  check('deliğe tam hizalı parça çarpmıyor',
+    !T.Collision.hits(T.Collision.playerCells(pAligned), w1));
+
+  var pHigh = playerAt('T', 0, groundY('T', 0) - 2.2 * CELL);
+  check('deliğin epey üstündeki parça çarpıyor',
+    T.Collision.hits(T.Collision.playerCells(pHigh), w1));
+
+  var pNudge = playerAt('T', 0, groundY('T', 0) - 0.6 * CELL);
+  check('tolerance içinde kalan küçük kayma çarpmıyor',
+    !T.Collision.hits(T.Collision.playerCells(pNudge), w1));
+
+  var wFar = wallFor('T', 0, T.BOTTOM_ROW, 1);
+  wFar.x = C.PLAYER_X + 800;
+  check('uzaktaki duvarla çarpışma yok',
+    !T.Collision.hits(T.Collision.playerCells(pAligned), wFar));
+
+  // Yatay I duvarı: yarık 1 satır + tolerance. Dikey I'nin 4 satırlık kesiti sığmaz.
+  // (Tersi geçerli değildir — küçük kesit büyük delikten her zaman geçer.)
+  var wFlat = wallFor('I', 0, T.BOTTOM_ROW, 1);
+  var pTall = playerAt('I', 1, groundY('I', 1));
+  check('dar yarığa büyük kesitli rotasyonla girilemiyor',
+    T.Collision.hits(T.Collision.playerCells(pTall), wFlat));
+  check('aynı duvardan doğru rotasyonla geçilebiliyor',
+    !T.Collision.hits(T.Collision.playerCells(playerAt('I', 0, groundY('I', 0))), wFlat));
+
+  var wO = wallFor('O', 0, T.BOTTOM_ROW, 1);   // 2x2 delik
+  check('O duvarına dikey I ile girilemiyor',
+    T.Collision.hits(T.Collision.playerCells(playerAt('I', 1, groundY('I', 1))), wO));
+  check('O duvarından O ile geçilebiliyor',
+    !T.Collision.hits(T.Collision.playerCells(playerAt('O', 0, groundY('O', 0))), wO));
+
+  eq('duvar kalınlığı minimum ' + C.WALL_MIN_COLS + ' kolon',
+    wallFor('I', 1, T.BOTTOM_ROW, 1).cols, C.WALL_MIN_COLS);
+
+  /* ---------- Difficulty ---------- */
+  group('Difficulty — zorluk eğrisi');
+  var d0 = T.Difficulty.at(0);
+  eq('t=0 hızı taban değerde', d0.speed, C.SPEED_MIN);
+  eq('t=0 tolerance 2', d0.tolerance, C.TOL_WARMUP);
+  eq('t=0 havuzu sadece O ve I', d0.shapePool.join(','), 'O,I');
+  eq('ısınma sonrası havuz 7 parça', T.Difficulty.at(20).shapePool.length, 7);
+
+  var mono = true, bounded = true, tolMono = true, beatMono = true;
+  var prev = T.Difficulty.at(0);
+  for (var t = 0.5; t <= 300; t += 0.5) {
+    var d = T.Difficulty.at(t);
+    if (d.speed < prev.speed - 1e-9) mono = false;
+    if (d.speed > C.SPEED_MAX + 1e-9 || d.speed < C.SPEED_MIN - 1e-9) bounded = false;
+    if (d.tolerance > prev.tolerance) tolMono = false;
+    if (d.beatsPerWall > prev.beatsPerWall) beatMono = false;
+    if (d.tolerance < 1) tolMono = false;
+    prev = d;
+  }
+  check('hız monoton artıyor', mono);
+  check('hız [SPEED_MIN, SPEED_MAX] aralığında kalıyor', bounded);
+  check('tolerance monoton azalıyor ve 1\'in altına inmiyor', tolMono);
+  check('beatsPerWall monoton azalıyor', beatMono);
+
+  /* ---------- WallGen ---------- */
+  group('WallGen — duvar üretimi ve geçilebilirlik garantisi');
+
+  // Delik gerçekten o şeklin silueti mi?
+  var siluetOk = true;
+  S.NAMES.forEach(function (n) {
+    for (var r = 0; r < 4; r++) {
+      var br = T.BOTTOM_ROW;
+      var w = T.WallGen.build(n, r, br, 1, 0, 600);
+      var cs = S.cells(n, r);
+      var off = br - (S.height(cs) - 1);
+      for (var i = 0; i < cs.length; i++) {
+        if (w.solid.has(cs[i][0] + ',' + (cs[i][1] + off))) siluetOk = false;
+      }
+    }
+  });
+  check('delik, o şeklin tam siluetini içeriyor (7 şekil × 4 rotasyon)', siluetOk);
+
+  // Planın en önemli testi: üretilen HER duvar geçilebilir olmalı
+  function sweep(tSamples, count) {
+    var bad = 0, safeCount = 0, total = 0;
+    tSamples.forEach(function (t) {
+      var r = T.Rng.create(1000 + t);
+      var gen = T.WallGen.create(r);
+      var pool = T.Difficulty.at(t).shapePool;
+      var bg = T.Rng.bag(r, pool);
+      var speed = T.Difficulty.at(t).speed;
+      var right = 0;
+      for (var i = 0; i < count; i++) {
+        var w = gen.next(bg.next(), t, right);
+        right = w.x + w.cols * CELL;
+        total++;
+        if (w.safe) safeCount++;
+        if (!T.WallGen.reachable(w, speed)) bad++;
+        if (w.topRow < 0 || w.bottomRow > T.BOTTOM_ROW) bad++;
+      }
+    });
+    return { bad: bad, safe: safeCount, total: total };
+  }
+
+  var res = sweep([0, 5, 12, 16, 25, 40, 60, 90, 150, 300], 300);
+  eq('üretilen ' + res.total + ' duvarın hepsi geçilebilir (kötü sayısı)', res.bad, 0);
+  eq('hiçbiri güvenli-varsayılana düşmedi', res.safe, 0);
+
+  // Delik zıplama yayının erişebileceği bantta mı?
+  var reachOk = true;
+  var r3 = T.Rng.create(777);
+  var g3 = T.WallGen.create(r3);
+  var bg3 = T.Rng.bag(r3, S.NAMES);
+  var right3 = 0;
+  for (var i = 0; i < 500; i++) {
+    var w = g3.next(bg3.next(), 100, right3);
+    right3 = w.x + w.cols * CELL;
+    if (w.bottomRow > T.BOTTOM_ROW || w.bottomRow < T.BOTTOM_ROW - T.MAX_RISE_ROWS) reachOk = false;
+  }
+  check('delik alt kenarı zıplama yayı + güvenlik payı içinde', reachOk);
+
+  // Üretici çaresiz kaldığında kilitlenmiyor, güvenli duvara düşüyor
+  var gSafe = T.WallGen.create(T.Rng.create(5));
+  var impossible = gSafe.next('I', 100, 0);
+  impossible.gap = 1;                       // zaman koşulunu imkânsız kıl
+  check('imkânsız zamanlamada reachable false döner',
+    !T.WallGen.reachable(impossible, 5000));
+  var forced = T.WallGen.build('I', 0, T.BOTTOM_ROW, C.TOL_WARMUP, 0, 1);
+  check('güvenli varsayılan duvar üretilebiliyor ve zeminde delik açıyor',
+    !!forced && forced.bottomRow === T.BOTTOM_ROW);
+
+  /* ---------- Fizik kısıtı ---------- */
+  group('Fizik kısıtı (spec §11)');
+  var airtime = 2 * C.JUMP_V / C.GRAVITY;
+  var minWallTime = T.BEAT * C.BEATS_LATE;
+  check('havada kalma süresi (' + airtime.toFixed(2) + 's) < min duvar aralığı ('
+    + minWallTime.toFixed(2) + 's)', airtime < minWallTime);
+  var need = T.WallGen.timeNeeded(true);
+  check('gereken tepki+rotasyon+zıplama süresi (' + need.toFixed(2)
+    + 's) < min duvar aralığı', need < minWallTime);
+  check('zıplama yüksekliği en az 3 hücre', T.JUMP_H >= 3 * CELL);
+
+  /* ---------- Özet ---------- */
+  var sum = document.createElement('div');
+  sum.className = 'sum ' + (fail === 0 ? 'ok' : 'bad');
+  sum.textContent = fail === 0
+    ? 'TÜMÜ GEÇTİ — ' + pass + ' test'
+    : fail + ' TEST BAŞARISIZ (' + pass + ' geçti)';
+  out.insertBefore(sum, out.firstChild);
+  window.__RESULT__ = { pass: pass, fail: fail };
+})();
+</script>
+</body>
+</html>
