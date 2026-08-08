@@ -216,6 +216,82 @@
   check('güvenli varsayılan duvar üretilebiliyor ve zeminde delik açıyor',
     !!forced && forced.bottomRow === T.BOTTOM_ROW);
 
+  /* ---------- Zıplama ---------- */
+  group('Player — Geometry Dash zıplaması');
+
+  // Tuşu erken bırakınca yükseliş kesilir; hiç bırakmayınca tam yüksekliğe çıkar
+  function jumpPeak(releaseAfterSteps) {
+    var p = T.Player.create('O');
+    var startY = p.y, peak = 0, dt = 1 / 120;
+    T.Player.jump(p);
+    for (var i = 0; i < 400; i++) {
+      if (i === releaseAfterSteps) T.Player.releaseJump(p);
+      T.Player.step(p, dt, false);
+      peak = Math.max(peak, startY - p.y);
+      if (p.onGround && i > 4) break;
+    }
+    return peak;
+  }
+
+  var full = jumpPeak(-1);        // hiç bırakma
+  var shortHop = jumpPeak(1);     // hemen bırak
+  check('tam zıplama en az 4 hücre yükseliyor (' + full.toFixed(0) + 'px)',
+    full >= 4 * CELL);
+  check('kısa hop tam zıplamanın yarısından alçak ('
+    + shortHop.toFixed(0) + 'px vs ' + full.toFixed(0) + 'px)', shortHop < full / 2);
+  check('kısa hop yine de en az 1 hücre yükseliyor', shortHop >= CELL);
+  check('erken bırakma parçayı aşağı itmiyor', shortHop > 0);
+
+  // Basılı tutunca yere değer değmez tekrar zıplar
+  function bounces(hold) {
+    var p = T.Player.create('O');
+    var dt = 1 / 120, n = 0;
+    T.Player.jump(p);
+    var prev = p.vy;                  // ilk zıplama sayılmasın
+    for (var i = 0; i < 480; i++) {   // 4 saniye
+      T.Player.step(p, dt, hold);
+      if (prev >= 0 && p.vy < 0) n++;
+      prev = p.vy;
+    }
+    return n;
+  }
+  check('basılı tutunca tekrar tekrar zıplıyor (' + bounces(true) + ' kez)',
+    bounces(true) >= 2);
+  eq('bırakılınca kendiliğinden tekrar zıplamıyor', bounces(false), 0);
+
+  /* ---------- Düğmeler ---------- */
+  group('HUD düğmeleri — sağ üstte kalıcı');
+
+  var A = T.BTN.audio, P = T.BTN.pause;
+  check('ses düğmesi sağ üst köşede', A.x + A.w <= C.W && A.x > C.W - 100 && A.y < 50);
+  check('duraklat düğmesi ses düğmesinin solunda, çakışmıyor', P.x + P.w < A.x);
+  check('düğmeler oyuncunun geçtiği alanın dışında (üst şerit)',
+    A.y + A.h < 70 && P.y + P.h < 70);
+  check('hedefler yeterince büyük (en az 40px)', A.w >= 40 && A.h >= 40 && P.w >= 40 && P.h >= 40);
+
+  check('ses düğmesinin merkezine tıklama yakalanıyor',
+    T.inBtn(A, A.x + A.w / 2, A.y + A.h / 2));
+  check('duraklat düğmesinin merkezine tıklama yakalanıyor',
+    T.inBtn(P, P.x + P.w / 2, P.y + P.h / 2));
+  check('düğmelerin dışına tıklama yakalanmıyor (zıplama olur)',
+    !T.inBtn(A, C.W / 2, C.H / 2) && !T.inBtn(P, C.W / 2, C.H / 2));
+  check('iki düğme birbirinin alanını yakalamıyor',
+    !T.inBtn(P, A.x + A.w / 2, A.y + A.h / 2) && !T.inBtn(A, P.x + P.w / 2, P.y + P.h / 2));
+
+  // Gerçekten çiziliyorlar mı? Ekran dışı canvas'a çizip piksel okuyoruz.
+  function drawsAt(audioOn, paused, b) {
+    var cv = document.createElement('canvas');
+    cv.width = C.W; cv.height = C.H;
+    var cx = cv.getContext('2d');
+    T.makeRenderer(cx).buttons(audioOn, paused);
+    var d = cx.getImageData(b.x + b.w / 2, b.y + b.h / 2, 1, 1).data;
+    return d[3] > 0;   // alfa: bir şey çizilmiş
+  }
+  check('ses düğmesi açıkken çiziliyor', drawsAt(true, false, T.BTN.audio));
+  check('ses düğmesi kapalıyken çiziliyor', drawsAt(false, false, T.BTN.audio));
+  check('duraklat düğmesi çiziliyor', drawsAt(false, false, T.BTN.pause));
+  check('oynat ikonu (duraklatılmışken) çiziliyor', drawsAt(false, true, T.BTN.pause));
+
   /* ---------- Fizik kısıtı ---------- */
   group('Fizik kısıtı (spec §11)');
   var airtime = 2 * C.JUMP_V / C.GRAVITY;

@@ -21,13 +21,19 @@ Her duvar aynı anda üç soru sorar:
 
 | Tuş | Etki |
 |---|---|
-| `Space` / tık | Zıpla (yalnızca zeminde, tek zıplama) |
+| `Space` / tık | Zıpla — **basılı tut, daha yükseğe çık** |
 | `←` `→` | 90° döndür |
+| `P` | Duraklat / devam |
 | `R` | Yeniden başla |
 | `M` | Sesi aç / kapat |
 
-Sol üstte skorun, sağ üstte sıradaki 3 parçan görünür. Önizleme sayesinde oyun saf
-refleks olmaktan çıkar — hazırlanabilirsin.
+**Zıplama Geometry Dash gibi çalışır.** Tuşu ne kadar basılı tuttuğun zıplama yüksekliğini
+belirler: kısa dokunuş ~2 hücrelik bir hop, basılı tutmak ~6 hücrelik tam zıplama. Basılı
+tutmaya devam edersen parça yere değer değmez kendiliğinden tekrar zıplar.
+
+Sağ üstte ses ve duraklat düğmeleri her zaman görünür. **Müzik varsayılan olarak kapalıdır**;
+açarsan tercih hatırlanır. Sol üstte skorun, sağda sıradaki 3 parçan görünür — önizleme
+sayesinde oyun saf refleks olmaktan çıkar, hazırlanabilirsin.
 
 ## Nasıl çalışıyor
 
@@ -50,7 +56,8 @@ kademeli sıkışır, 7 parçanın tamamı devreye girer. Parçalar **7-bag** y�
 (Tetris standardı): her torbada 7 parçanın her biri bir kez geçer.
 
 **Ses sentezlenmiş.** Chiptune müzik WebAudio ile üretilir — harici ses dosyası ve telif
-sorunu yok. Duvar aralıkları vuruşa hizalanır, yani engeller müzikle senkron gelir.
+sorunu yok. Duvar aralıkları vuruşa hizalanır, yani engeller müzikle senkron gelir. Varsayılan
+olarak kapalı; açmadıkça ses bağlamı hiç kurulmaz.
 
 ## Dosyalar
 
@@ -67,9 +74,10 @@ dışa açılır ve çizimden, zamandan, DOM'dan bağımsızdır.
 
 ## Testler
 
-`test.html` dosyasını tarayıcıda aç. 34 test koşar: tetromino rotasyon tabloları, 7-bag
-dağılımı, çarpışma vakaları, zorluk eğrisinin monotonluğu ve — en önemlisi — 3000 üretilmiş
-duvarın tamamının geçilebilirlik doğrulamasından geçtiği.
+`test.html` dosyasını tarayıcıda aç. 52 test koşar: tetromino rotasyon tabloları, 7-bag
+dağılımı, çarpışma vakaları, zıplama yüksekliği ve otomatik tekrar zıplama, HUD düğmelerinin
+hedef alanları, zorluk eğrisinin monotonluğu ve — en önemlisi — 3000 üretilmiş duvarın
+tamamının geçilebilirlik doğrulamasından geçtiği.
 
 ## Tasarım ve plan
 

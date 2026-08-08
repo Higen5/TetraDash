@@ -23,11 +23,15 @@ Tek mod vardır: sonsuz koşu. Bölüm, seviye editörü ve mobil dokunmatik des
 
 | Girdi | Etki |
 |---|---|
-| `Space` / sol tık | Zıpla — sadece zeminde, tek zıplama |
+| `Space` / sol tık | Zıpla — basma süresi yüksekliği belirler (bkz. 3.2) |
 | `←` `→` | 90° döndür (saat yönü / tersi), havada ve yerde |
 | `Space` | Menüde ve ölüm ekranında: başlat / yeniden başla |
+| `P` | Duraklat / devam |
 | `R` | Anında yeniden başla |
 | `M` | Sesi aç / kapat |
+
+Ekranın sağ üstünde ses ve duraklat düğmeleri her durumda görünür. Düğme alanına yapılan
+tıklama zıplamayı tetiklemez.
 
 ## 3. Oyun mekaniği
 
@@ -41,7 +45,16 @@ Zemin ekranın altında yatay bir çizgidir. Yatay hız zamanla artar (bkz. 3.6)
 Oyuncu 4 hücreden oluşan bir tetromino'dur. Hücre boyutu sabittir (`CELL`). Konumu bir
 piksel koordinatı (`x`, `y`) ve bir rotasyon indeksidir (0–3).
 
-Fizik: sabit yerçekimi, zeminde tek zıplama. Zıplama anında dikey hız `v0` atanır.
+Fizik: sabit yerçekimi, zeminde zıplama. Zıplama anında dikey hız `v0` atanır.
+
+**Zıplama Geometry Dash modelidir**, iki parçası var:
+
+1. **Değişken yükseklik.** Tuş bırakıldığında yükseliş `JUMP_CUT` oranına kırpılır. Kısa
+   dokunuş ~2 hücrelik hop, basılı tutma ~6 hücrelik tam zıplama verir.
+2. **Otomatik tekrar.** Tuş basılı tutulduğu sürece parça yere değer değmez tekrar zıplar.
+
+Delikler tam zıplama yüksekliğine göre üretilir (bkz. 3.4), dolayısıyla kısa hop yalnızca
+oyuncuya ek kontrol verir; geçilebilirlik garantisini etkilemez.
 Rotasyon anlıktır — çarpışma hesabı yeni rotasyonu hemen kullanır — ama görsel olarak
 kısa bir tween ile döner. Bu ayrım önemlidir: oyuncu gördüğü ile çarptığı arasında fark
 hissetmemeli, o yüzden tween süresi kısa tutulur.
@@ -159,8 +172,9 @@ tam katı olacak şekilde yuvarlanır. Zorluk arttıkça bu kat sayısı düşer
 koşulunu ihlal ederse bir üst kata çıkılır — geçilebilirlik garantisi ritim hizasını ezer.
 Geometry Dash hissinin asıl kaynağı bu senkrondur.
 
-Tarayıcılar kullanıcı etkileşimi olmadan `AudioContext` başlatmaya izin vermez; ilk tuş
-basımında context `resume()` edilir.
+**Müzik varsayılan olarak kapalıdır** ve kapalıyken `AudioContext` hiç kurulmaz. Tercih
+`localStorage`'da saklanır. Tarayıcılar kullanıcı etkileşimi olmadan ses başlatmaya izin
+vermez; ses açıldığında context ilk girdide `resume()` edilir.
 
 ## 5. Görsel
 

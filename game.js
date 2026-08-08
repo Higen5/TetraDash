@@ -25,6 +25,9 @@
     // Fizik
     GRAVITY: 2600,          // px/s^2
     JUMP_V: 950,            // px/s — zıplama başlangıç hızı
+    // Tuş erken bırakılınca yükseliş bu orana kırpılır: kısa hop.
+    // 0.6 => ~2 hücre, basılı tutunca ~5.8 hücre.
+    JUMP_CUT: 0.6,
     // Türetilmiş: zıplama yüksekliği = JUMP_V^2 / (2*GRAVITY) ≈ 173px ≈ 5.8 hücre
     // Türetilmiş: havada kalma süresi = 2*JUMP_V/GRAVITY ≈ 0.73s
     REACH_SAFETY: 0.85,     // zıplama tepesine yakın delikler pratikte geçilemez
@@ -66,7 +69,18 @@
     MAX_DT: 0.05,           // sn — sekme arka plandayken dt patlamasın
     WALL_LOOKAHEAD: 5,      // her zaman hazır tutulan duvar sayısı
     STORAGE_KEY: 'tetradash.best',
+    AUDIO_KEY: 'tetradash.audio',
   };
+
+  // Sağ üstteki kalıcı düğmeler (iç koordinat)
+  // Canvas küçültülerek gösterilebildiği için hedefler cömert tutulur.
+  const BTN = {
+    audio: { x: CONFIG.W - 52, y: 12, w: 40, h: 40 },
+    pause: { x: CONFIG.W - 104, y: 12, w: 40, h: 40 },
+  };
+  function inBtn(b, x, y) {
+    return x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h;
+  }
 
   const BEAT = 60 / CONFIG.BPM;
   const GROUND_Y = CONFIG.GROUND_ROW * CONFIG.CELL;
@@ -370,7 +384,14 @@
       return true;
     },
 
-    step: function (p, dt) {
+    // Tuş bırakıldığında yükseliş kesilir — basma süresi zıplama yüksekliğini
+    // belirler. Zaten alçalıyorsa veya zaten yavaşsa dokunulmaz.
+    releaseJump: function (p) {
+      const cut = -CONFIG.JUMP_V * CONFIG.JUMP_CUT;
+      if (!p.onGround && p.vy < cut) p.vy = cut;
+    },
+
+    step: function (p, dt, jumpHeld) {
       p.vy += CONFIG.GRAVITY * dt;
       p.y += p.vy * dt;
       const h = Player.height(p);
@@ -378,6 +399,9 @@
         p.y = GROUND_Y - h;
         p.vy = 0;
         p.onGround = true;
+        // Geometry Dash davranışı: tuş basılı tutulduğu sürece parça yere
+        // değer değmez tekrar zıplar.
+        if (jumpHeld) Player.jump(p);
       }
       if (p.tweenT > 0) p.tweenT = Math.max(0, p.tweenT - dt);
     },
@@ -587,12 +611,70 @@
         ctx.restore();
       }
 
-      // Sıradaki 3 parça — önizleme planlamayı mümkün kılar
-      text('SIRADAKİ', CONFIG.W - 18, 14, 13, 'rgba(190,170,255,0.7)', 'right');
+      // Sıradaki 3 parça — önizleme planlamayı mümkün kılar.
+      // Düğmeler sağ üst köşeyi tuttuğu için bir sıra aşağıda durur.
+      text('SIRADAKİ', CONFIG.W - 18, 56, 13, 'rgba(190,170,255,0.7)', 'right');
       const upcoming = state.upcoming.slice(0, 3);
       for (let i = 0; i < upcoming.length; i++) {
-        miniShape(upcoming[i], CONFIG.W - 42 - i * 62, 52, 11, i === 0 ? 1 : 0.45 - i * 0.1);
+        miniShape(upcoming[i], CONFIG.W - 42 - i * 62, 96, 11, i === 0 ? 1 : 0.45 - i * 0.1);
       }
+    }
+
+    // Kalıcı düğmeler: her durumda, her karede görünür
+    function buttons(audioOn, paused) {
+      function shell(b, active) {
+        ctx.save();
+        ctx.fillStyle = active ? 'rgba(40,24,90,0.9)' : 'rgba(16,10,40,0.8)';
+        ctx.strokeStyle = active ? 'rgba(190,160,255,0.85)' : 'rgba(150,120,255,0.4)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        if (ctx.roundRect) ctx.roundRect(b.x, b.y, b.w, b.h, 7);
+        else ctx.rect(b.x, b.y, b.w, b.h);
+        ctx.fill(); ctx.stroke();
+        ctx.restore();
+      }
+
+      // Ses düğmesi — hoparlör, kapalıyken üstü çizili
+      const a = BTN.audio;
+      shell(a, audioOn);
+      ctx.save();
+      ctx.strokeStyle = ctx.fillStyle = audioOn ? '#22e0e8' : 'rgba(190,170,255,0.5)';
+      ctx.lineWidth = 2;
+      ctx.lineJoin = 'round';
+      const cx = a.x + a.w / 2 - 3, cy = a.y + a.h / 2;
+      ctx.beginPath();
+      ctx.moveTo(cx - 7, cy - 3); ctx.lineTo(cx - 3, cy - 3); ctx.lineTo(cx + 2, cy - 8);
+      ctx.lineTo(cx + 2, cy + 8); ctx.lineTo(cx - 3, cy + 3); ctx.lineTo(cx - 7, cy + 3);
+      ctx.closePath(); ctx.fill();
+      if (audioOn) {
+        ctx.beginPath();
+        ctx.arc(cx + 4, cy, 5, -0.9, 0.9);
+        ctx.moveTo(cx + 11, cy - 5);
+        ctx.arc(cx + 4, cy, 9, -0.75, 0.75);
+        ctx.stroke();
+      } else {
+        ctx.beginPath();
+        ctx.moveTo(cx + 6, cy - 6); ctx.lineTo(cx + 14, cy + 6);
+        ctx.moveTo(cx + 14, cy - 6); ctx.lineTo(cx + 6, cy + 6);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // Duraklat düğmesi — duraklatılmışken oynat üçgeni
+      const p = BTN.pause;
+      shell(p, paused);
+      ctx.save();
+      ctx.fillStyle = paused ? '#ffd23f' : 'rgba(190,170,255,0.75)';
+      const px = p.x + p.w / 2, py = p.y + p.h / 2;
+      if (paused) {
+        ctx.beginPath();
+        ctx.moveTo(px - 5, py - 7); ctx.lineTo(px + 8, py); ctx.lineTo(px - 5, py + 7);
+        ctx.closePath(); ctx.fill();
+      } else {
+        ctx.fillRect(px - 6, py - 7, 4, 14);
+        ctx.fillRect(px + 2, py - 7, 4, 14);
+      }
+      ctx.restore();
     }
 
     function hint(str, alpha) {
@@ -609,14 +691,17 @@
       }
     }
 
-    return { background, ground, wall, player, particles, hud, hint, overlay, text };
+    return { background, ground, wall, player, particles, hud, hint, overlay, text, buttons };
   }
 
   /* ============================================================
    * Audio — WebAudio ile sentezlenmiş chiptune, harici dosya yok
    * ============================================================ */
   const Audio = (function () {
-    let ctx = null, master = null, on = true, timer = null;
+    // Müzik varsayılan olarak KAPALIDIR; tercih saklanır.
+    let on = false;
+    try { on = localStorage.getItem(CONFIG.AUDIO_KEY) === '1'; } catch (e) { on = false; }
+    let ctx = null, master = null, timer = null;
     let beatIndex = 0, nextTime = 0;
     const SCALE = [0, 3, 5, 7, 10, 12, 15, 12, 10, 7, 5, 3]; // minör pentatonik arpej
     const ROOT = 110; // A2
@@ -678,6 +763,7 @@
     return {
       // Tarayıcılar kullanıcı etkileşimi olmadan ses başlatmaz; ilk girdide çağrılır.
       init: function () {
+        if (!on) return;                       // kapalıyken context hiç kurulmaz
         if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
         try {
           const AC = window.AudioContext || window.webkitAudioContext;
@@ -695,6 +781,8 @@
       },
       toggle: function () {
         on = !on;
+        try { localStorage.setItem(CONFIG.AUDIO_KEY, on ? '1' : '0'); } catch (e) { /* yok say */ }
+        if (on) this.init();
         if (master) master.gain.value = on ? 0.5 : 0;
         return on;
       },
@@ -727,7 +815,7 @@
       mode: MENU, time: 0, scroll: 0, score: 0, best: loadBest(),
       combo: 0, walls: [], upcoming: [], shake: 0, flash: 0, deathT: 0,
       rng: null, warmBag: null, fullBag: null, gen: null, player: null,
-      lastRightX: 0, paused: false,
+      lastRightX: 0, paused: false, userPaused: false, jumpHeld: false,
     };
 
     function nextName() {
@@ -756,6 +844,7 @@
       state.time = 0; state.scroll = 0; state.score = 0; state.combo = 0;
       state.shake = 0; state.flash = 0; state.deathT = 0;
       state.walls = [];
+      state.userPaused = false;
       particles.clear();
       // İlk duvara kadar serbest koşu: oyuncu zıplamayı denesin
       state.lastRightX = CONFIG.PLAYER_X + CONFIG.SPEED_MIN * CONFIG.FIRST_WALL_DELAY;
@@ -787,6 +876,7 @@
     }
 
     function update(dt) {
+      if (state.userPaused) return;
       if (state.mode === DEAD) {
         state.deathT += dt;
         particles.step(dt);
@@ -803,7 +893,7 @@
       state.score += dx / CONFIG.DIST_PER_POINT;
 
       const p = state.player;
-      Player.step(p, dt);
+      Player.step(p, dt, state.jumpHeld);
 
       // Hareket izi
       p.trail.unshift({ x: CONFIG.PLAYER_X, y: p.y });
@@ -870,7 +960,7 @@
         R.hud(state);
         // Isınma fazı ipuçları — sönümlenerek geçer
         if (state.mode === PLAYING) {
-          if (state.time < 3.2) R.hint('SPACE = ZIPLA', clamp(3.2 - state.time, 0, 1) * 0.85);
+          if (state.time < 3.2) R.hint('SPACE = ZIPLA · BASILI TUT = YÜKSEK', clamp(3.2 - state.time, 0, 1) * 0.85);
           else if (state.time < 7.5) R.hint('← → = DÖNDÜR', clamp(7.5 - state.time, 0, 1) * 0.85);
         }
       }
@@ -878,9 +968,10 @@
       if (state.mode === MENU) {
         R.overlay('TETRA DASH', [
           'SPACE ile başla',
-          'SPACE = zıpla   ← → = döndür',
-          'Şeklini deliğe uydur. En iyi: ' + state.best,
-          'R = yeniden başla   M = ses',
+          'SPACE = zıpla — basılı tut, daha yükseğe çık',
+          '← → = döndür,  şeklini deliğe uydur',
+          'R = baştan   P = duraklat   M = ses',
+          'En iyi: ' + state.best,
         ], '#22e0e8');
       } else if (state.mode === DEAD && state.deathT > CONFIG.DEATH_TIME) {
         R.overlay(String(Math.floor(state.score)), [
@@ -888,36 +979,82 @@
           'En iyi: ' + state.best,
         ], '#f0455c');
       }
+
+      if (state.userPaused && state.mode !== MENU) {
+        R.overlay('DURAKLATILDI', [
+          'Devam etmek için tıkla veya SPACE',
+          'P = duraklat / devam',
+        ], '#ffd23f');
+      }
+
+      // Düğmeler her zaman en üstte, her durumda görünür
+      R.buttons(Audio.isOn(), state.userPaused);
     }
 
-    /* --- Girdi (kenar tetiklemeli: basılı tutmak tekrarlamaz) --- */
+    /* --- Girdi --- */
     const held = {};
+
+    function togglePause() {
+      if (state.mode === MENU) return;
+      state.userPaused = !state.userPaused;
+      if (state.userPaused) state.jumpHeld = false;
+    }
+
     function press(code) {
       Audio.init();
       if (code === 'KeyM') { Audio.toggle(); return; }
+      if (code === 'KeyP') { togglePause(); return; }
       if (code === 'KeyR') { reset(); return; }
+      if (state.userPaused) { state.userPaused = false; return; }
       if (state.mode === MENU) { if (code === 'Space') reset(); return; }
       if (state.mode === DEAD) {
         if (code === 'Space' && state.deathT > CONFIG.DEATH_TIME) reset();
         return;
       }
-      if (code === 'Space') Player.jump(state.player);
+      if (code === 'Space') { state.jumpHeld = true; Player.jump(state.player); }
       else if (code === 'ArrowLeft') Player.rotate(state.player, -1);
       else if (code === 'ArrowRight') Player.rotate(state.player, 1);
     }
 
+    function release(code) {
+      if (code !== 'Space') return;
+      state.jumpHeld = false;
+      // Erken bırakma zıplamayı keser: kısa hop
+      if (state.mode === PLAYING && state.player) Player.releaseJump(state.player);
+    }
+
+    const KEYS = ['Space', 'ArrowLeft', 'ArrowRight', 'KeyR', 'KeyM', 'KeyP'];
     window.addEventListener('keydown', function (e) {
-      if (['Space', 'ArrowLeft', 'ArrowRight', 'KeyR', 'KeyM'].indexOf(e.code) === -1) return;
+      if (KEYS.indexOf(e.code) === -1) return;
       e.preventDefault();
-      if (held[e.code]) return;     // tuş basılı tutulunca tekrarlamaz
+      if (held[e.code]) return;     // otomatik tuş tekrarını yut
       held[e.code] = true;
       press(e.code);
     });
-    window.addEventListener('keyup', function (e) { held[e.code] = false; });
+    window.addEventListener('keyup', function (e) {
+      if (KEYS.indexOf(e.code) === -1) return;
+      held[e.code] = false;
+      release(e.code);
+    });
+
+    // Fare/dokunma: canvas ölçekli olduğu için iç koordinata çevrilir
+    function toLocal(e) {
+      const r = canvas.getBoundingClientRect();
+      return {
+        x: (e.clientX - r.left) / r.width * CONFIG.W,
+        y: (e.clientY - r.top) / r.height * CONFIG.H,
+      };
+    }
     canvas.addEventListener('pointerdown', function (e) {
       e.preventDefault();
+      const pt = toLocal(e);
+      // Düğmeler zıplamayı yutar
+      if (inBtn(BTN.audio, pt.x, pt.y)) { Audio.toggle(); return; }
+      if (inBtn(BTN.pause, pt.x, pt.y)) { togglePause(); return; }
       press('Space');
     });
+    window.addEventListener('pointerup', function () { release('Space'); });
+    window.addEventListener('blur', function () { release('Space'); });
 
     // Sekme arka plana alınınca duraklat — dt patlamasını önler
     document.addEventListener('visibilitychange', function () {
@@ -962,6 +1099,7 @@
   window.TETRA = {
     CONFIG, BEAT, GROUND_Y, JUMP_H, MAX_RISE_ROWS, TOP_ROW, BOTTOM_ROW,
     Shapes, Rng, Collision, Difficulty, WallGen, Player,
+    BTN, inBtn, makeRenderer,
   };
 
   // test.html'de canvas yoktur; oyun döngüsü orada çalışmaz.
